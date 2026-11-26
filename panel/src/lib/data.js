@@ -27,8 +27,8 @@ function demoState() {
   const today = new Date();
   const at = (h, m) => { const d = new Date(today); d.setHours(h, m, 0, 0); return d.toISOString(); };
   const yesterday = (h, m) => { const d = new Date(today); d.setDate(d.getDate() - 1); d.setHours(h, m, 0, 0); return d.toISOString(); };
-  const clipA = { video_url: 'demo/ocultacion.mp4', thumb_url: 'demo/ocultacion.jpg' };
-  const clipB = { video_url: 'demo/salida.mp4', thumb_url: 'demo/salida.jpg' };
+  const clipA = { video_url: '/demo/ocultacion.mp4', thumb_url: '/demo/ocultacion.jpg' };
+  const clipB = { video_url: '/demo/salida.mp4', thumb_url: '/demo/salida.jpg' };
   const shop = { id: 'demo-shop', name: 'Colmado Verdi', address: 'C/ Verdi 42, Gràcia', contact_email: 'dueno@ejemplo.com', monthly_fee: 60, retention_days: 30, active: true };
   const now = Date.now();
   return {
@@ -85,7 +85,7 @@ export async function signIn(email, password) {
 }
 
 export async function sendMagicLink(email) {
-  const { error } = await supabase.auth.signInWithOtp({ email, options: { emailRedirectTo: window.location.origin, shouldCreateUser: false } });
+  const { error } = await supabase.auth.signInWithOtp({ email, options: { emailRedirectTo: window.location.origin + '/admin', shouldCreateUser: false } });
   if (error) throw new Error('No hemos podido enviar el enlace. Revisa el email.');
 }
 
@@ -177,3 +177,30 @@ async function adminFetch(path, body, method = 'POST') {
 export const createShop = (b) => adminFetch('/api/admin/shops', b);
 export const inviteOwner = (shopId, email) => adminFetch(`/api/admin/shops/${shopId}/invite`, { email });
 export const createDevice = (shopId, name) => adminFetch(`/api/admin/shops/${shopId}/devices`, { name });
+
+// ── Web pública: solicitudes de contacto ────────────────────────
+export async function submitLead(lead) {
+  if (DEMO) { await new Promise((r) => setTimeout(r, 500)); return { demo: true }; }
+  const { error } = await supabase.from('leads').insert(lead);
+  if (error) throw new Error('No se ha podido enviar. Inténtalo de nuevo en un momento.');
+  return {};
+}
+
+export async function listLeads() {
+  if (DEMO) {
+    const d = (h) => new Date(Date.now() - h * 3600e3).toISOString();
+    return [
+      { id: 'l1', created_at: d(3), name: 'Marta', shop: 'Perfumería Lluna', phone: '600 000 000', email: '', zone: 'Gràcia', cameras: '2', message: 'Nos roban sobre todo en la zona de perfumes.', handled: false },
+      { id: 'l2', created_at: d(30), name: 'Jordi', shop: 'Bodega del Clot', phone: '', email: 'jordi@ejemplo.com', zone: 'El Clot', cameras: 'No tengo', message: '', handled: true },
+    ];
+  }
+  const { data, error } = await supabase.from('leads').select('*').order('created_at', { ascending: false }).limit(200);
+  if (error) throw error;
+  return data;
+}
+
+export async function setLeadHandled(id, handled) {
+  if (DEMO) return;
+  const { error } = await supabase.from('leads').update({ handled }).eq('id', id);
+  if (error) throw error;
+}

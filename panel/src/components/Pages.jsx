@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { Copy, ImagePlus, Plus, Trash2, Undo2, Check } from 'lucide-react';
-import { createDevice, createShop, inviteOwner } from '../lib/data.js';
+import { createDevice, createShop, inviteOwner, listLeads, setLeadHandled } from '../lib/data.js';
 
 const ago = (iso) => {
   if (!iso) return 'nunca';
@@ -244,6 +244,47 @@ export function Shops({ shops, reload, toast }) {
             <button className="btn primary" disabled={busy}>{busy ? 'Creando…' : 'Crear local'}</button>
           </form>
         </div>
+      </div>
+    </>
+  );
+}
+
+// ── Solicitudes desde la web ────────────────────────────────────
+export function Leads({ toast }) {
+  const [rows, setRows] = useState(null);
+  const [err, setErr] = useState('');
+  useEffect(() => { listLeads().then(setRows).catch(() => { setErr('No se han podido cargar las solicitudes.'); setRows([]); }); }, []);
+  async function toggle(l) {
+    try { await setLeadHandled(l.id, !l.handled); setRows((rs) => rs.map((r) => (r.id === l.id ? { ...r, handled: !l.handled } : r))); }
+    catch { toast('No se ha podido guardar'); }
+  }
+  const pending = rows?.filter((r) => !r.handled).length || 0;
+  return (
+    <>
+      <div className="page-head">
+        <h1>Solicitudes</h1>
+        <p>Tiendas que han pedido información desde la web. {rows && `${pending} sin atender.`}</p>
+      </div>
+      {err && <p className="err" role="alert">{err}</p>}
+      <div className="panel">
+        {rows && rows.length === 0 ? (
+          <div className="empty"><h3>Aún no hay solicitudes</h3><p>Cuando alguien rellene el formulario de la web aparecerá aquí.</p></div>
+        ) : (
+          <table>
+            <thead><tr><th>Fecha</th><th>Tienda</th><th>Contacto</th><th>Mensaje</th><th>Estado</th></tr></thead>
+            <tbody>
+              {(rows || []).map((l) => (
+                <tr key={l.id}>
+                  <td>{ago(l.created_at)}</td>
+                  <td><b>{l.shop || '—'}</b><div className="hint">{[l.zone, l.cameras && `cámaras: ${l.cameras}`].filter(Boolean).join(' · ')}</div></td>
+                  <td>{l.name}<div className="hint">{l.phone && <a href={`tel:${l.phone.replace(/\s/g, '')}`}>{l.phone}</a>}{l.phone && l.email && ' · '}{l.email && <a href={`mailto:${l.email}`}>{l.email}</a>}</div></td>
+                  <td style={{ maxWidth: 320 }}>{l.message || '—'}</td>
+                  <td><button className={`btn ${l.handled ? '' : 'primary'}`} onClick={() => toggle(l)}>{l.handled ? 'Atendida' : 'Marcar atendida'}</button></td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        )}
       </div>
     </>
   );

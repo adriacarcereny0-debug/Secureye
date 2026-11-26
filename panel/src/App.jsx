@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Bell, Building2, Cpu, LogOut, Shapes } from 'lucide-react';
+import { Bell, Building2, Cpu, Inbox, LogOut, Shapes } from 'lucide-react';
 import { DEMO, getSession, isAdmin, listDevices, listShops, onAuthChange, sendMagicLink, signIn, signOut } from './lib/data.js';
 import Alerts from './components/Alerts.jsx';
-import { Devices, Shops, Zones } from './components/Pages.jsx';
+import { Devices, Leads, Shops, Zones } from './components/Pages.jsx';
 
 function Brand() {
   return <div className="brand"><span className="rhombus" aria-hidden="true" /><span className="name">Centinela</span></div>;
@@ -92,7 +92,7 @@ export default function App() {
     ['avisos', 'Avisos', Bell],
     ['cajitas', 'Cajitas', Cpu],
     ['zonas', 'Zonas', Shapes],
-    ...(admin ? [['locales', 'Locales', Building2]] : []),
+    ...(admin ? [['locales', 'Locales', Building2], ['solicitudes', 'Solicitudes', Inbox]] : []),
   ];
 
   return (
@@ -115,13 +115,14 @@ export default function App() {
       </header>
       <main className="main">
         {loadErr && <p className="err" role="alert">{loadErr}</p>}
-        {shops && !shop && page !== 'locales' && page !== 'zonas' && (
+        {shops && !shop && page !== 'locales' && page !== 'zonas' && page !== 'solicitudes' && (
           <div className="panel empty"><h3>Todavía no tienes ningún local</h3><p>{admin ? 'Crea el primero en Locales.' : 'Pide a tu instalador que te dé acceso.'}</p></div>
         )}
         {shop && page === 'avisos' && <Alerts shop={shop} devices={devices} toast={toast} />}
         {shop && page === 'cajitas' && <Devices devices={devices} shop={shop} />}
         {page === 'zonas' && <Zones toast={toast} />}
         {page === 'locales' && admin && shops && <Shops shops={shops} reload={loadShops} toast={toast} />}
+        {page === 'solicitudes' && admin && <Leads toast={toast} />}
       </main>
       {toastMsg && <div className="toast" role="status">{toastMsg}</div>}
     </div>

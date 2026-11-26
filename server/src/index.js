@@ -114,7 +114,7 @@ app.post('/api/admin/shops', adminAuth, async (req, res) => {
 app.post('/api/admin/shops/:id/invite', adminAuth, async (req, res) => {
   const { email } = req.body || {};
   if (!email) return res.status(400).json({ error: 'falta el email' });
-  const { data, error } = await db.auth.admin.inviteUserByEmail(email, { redirectTo: PANEL_URL.split(',')[0] });
+  const { data, error } = await db.auth.admin.inviteUserByEmail(email, { redirectTo: PANEL_URL.split(',')[0].replace(/\/$/, '') + '/admin' });
   let userId = data?.user?.id;
   if (error) {
     // ya existe: lo buscamos y solo lo añadimos al local
