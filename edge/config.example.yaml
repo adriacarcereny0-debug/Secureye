@@ -1,0 +1,66 @@
+# ─────────────────────────────────────────────────────────────
+#  Centinela · configuración de la cajita de un local
+#  Copia este archivo a config.yaml y rellénalo.
+#  Puedes poner ${VARIABLE} para leer claves del entorno (.env).
+# ─────────────────────────────────────────────────────────────
+
+shop_name: "Colmado Gràcia"
+
+# Lo da el panel al crear la cajita (Locales > Añadir cajita)
+backend_url: "https://TU-BACKEND.up.railway.app"
+device_token: "${CENTINELA_DEVICE_TOKEN}"
+
+# Modelo de pose. n = más rápido (Raspberry/mini PC). s = más preciso (Jetson / PC con GPU)
+model: "yolo11n-pose.pt"
+process_fps: 8          # fotogramas analizados por segundo y cámara
+imgsz: 640
+
+blur_faces: true        # difumina caras en clips y avisos (recomendado: dejar en true)
+local_retention_days: 30
+data_dir: "./data"
+
+clips:
+  pre_seconds: 6        # segundos antes del aviso
+  post_seconds: 4       # segundos después
+  width: 960
+
+telegram:
+  bot_token: "${TELEGRAM_BOT_TOKEN}"
+  chat_ids: ["123456789"]   # el dueño escribe /start al bot y saca su id con @userinfobot
+
+ai_verify:
+  enabled: true             # Claude revisa cada clip antes de avisar → muchas menos falsas alarmas
+  api_key: "${ANTHROPIC_API_KEY}"
+  model: "claude-haiku-5-5"
+  min_confidence: 0.55      # si la IA está así de segura de que NO es sospechoso, no se avisa (queda en el panel)
+
+rules:
+  concealment_enabled: true
+  concealment_hold_s: 0.8
+  loiter_enabled: true
+  loiter_seconds: 90
+  exit_without_checkout_enabled: true   # necesita zonas "caja" y "salida" en la MISMA cámara
+  track_cooldown_s: 60
+
+# Coordenadas de 0 a 1 (x de izquierda a derecha, y de arriba abajo).
+# No las escribas a mano: panel > Zonas, sube una foto (python -m centinela snapshot) y dibuja.
+# Tipos: estanteria | caja | salida | sensible
+cameras:
+  - id: "cam1"
+    name: "Pasillo bebidas"
+    source: "rtsp://usuario:${CAM1_PASSWORD}@192.168.1.64:554/Streaming/Channels/102"
+    zones:
+      - name: "Estantería licores"
+        type: estanteria
+        points: [[0.00, 0.10], [0.32, 0.10], [0.32, 0.95], [0.00, 0.95]]
+      - name: "Licores caros"
+        type: sensible
+        points: [[0.00, 0.10], [0.20, 0.10], [0.20, 0.60], [0.00, 0.60]]
+
+  - id: "cam2"
+    name: "Entrada y caja"
+    source: "rtsp://usuario:${CAM2_PASSWORD}@192.168.1.65:554/Streaming/Channels/102"
+    zones:
+      - {name: "Caja", type: caja, points: [[0.55, 0.20], [0.95, 0.20], [0.95, 0.70], [0.55, 0.70]]}
+      - {name: "Puerta", type: salida, points: [[0.05, 0.75], [0.40, 0.75], [0.40, 1.00], [0.05, 1.00]]}
+      - {name: "Expositor", type: estanteria, points: [[0.05, 0.10], [0.40, 0.10], [0.40, 0.60], [0.05, 0.60]]}
