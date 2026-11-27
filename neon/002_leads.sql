@@ -1,4 +1,5 @@
--- Solicitudes de contacto desde la web pública (/)
+-- Solicitudes de contacto desde la web pública (/).
+-- Las inserta la función /api/leads (con la conexión del servidor); el navegador nunca escribe aquí.
 create table if not exists public.leads (
   id uuid primary key default gen_random_uuid(),
   created_at timestamptz not null default now(),
@@ -14,11 +15,6 @@ create table if not exists public.leads (
   check (coalesce(phone, '') <> '' or coalesce(email, '') <> '')
 );
 alter table public.leads enable row level security;
-
--- Cualquiera puede enviar el formulario, pero nadie de fuera puede leerlo
-create policy "web envía solicitudes" on public.leads for insert to anon, authenticated with check (handled = false);
-create policy "admin lee solicitudes" on public.leads for select using (public.is_admin());
-create policy "admin marca solicitudes" on public.leads for update using (public.is_admin()) with check (public.is_admin());
-revoke all on public.leads from anon;
-grant insert (name, shop, phone, email, zone, cameras, message, consent) on public.leads to anon, authenticated;
+create policy "admin lee solicitudes" on public.leads for select to authenticated using (public.is_admin());
+create policy "admin marca solicitudes" on public.leads for update to authenticated using (public.is_admin()) with check (public.is_admin());
 grant select, update (handled) on public.leads to authenticated;

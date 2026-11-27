@@ -1,13 +1,14 @@
-// Capa de datos: Supabase real o modo demostración (datos sintéticos) si no hay claves.
-import { createClient } from '@supabase/supabase-js';
+// Capa de datos: Neon (Managed Better Auth + Data API) o modo demostración si no hay configuración.
+// El cliente de Neon es compatible con la API de supabase-js, por eso las consultas usan from()/select().
+import { createClient } from '@neon/neon-js/supabase';
 
-const URL = import.meta.env.VITE_SUPABASE_URL;
-const KEY = import.meta.env.VITE_SUPABASE_ANON_KEY;
+const NEON_URL = import.meta.env.VITE_NEON_URL; // https://<host del endpoint>/<base de datos>
+// El "servidor" son funciones de Vercel en el mismo dominio (/api/...).
 export const API_URL = (import.meta.env.VITE_API_URL || '').replace(/\/$/, '');
 
 const forceDemo = typeof window !== 'undefined' && new URLSearchParams(window.location.search).has('demo');
-export const DEMO = forceDemo || !URL || !KEY;
-export const supabase = DEMO ? null : createClient(URL, KEY);
+export const DEMO = forceDemo || !NEON_URL;
+const db = DEMO ? null : createClient(NEON_URL);
 
 export const TYPES = {
   ocultacion: { label: 'Posible ocultación', short: 'Ocultación', line: 'l1' },
@@ -69,45 +70,48 @@ const wait = (ms = 250) => new Promise((r) => setTimeout(r, ms));
 // ── API pública ─────────────────────────────────────────────────
 export async function getSession() {
   if (DEMO) return { user: demo.user };
-  const { data } = await supabase.auth.getSession();
+  const { data } = await db.auth.getSession();
   return data.session;
 }
 
 export function onAuthChange(cb) {
   if (DEMO) return () => {};
-  const { data } = supabase.auth.onAuthStateChange((_e, s) => cb(s));
+  const { data } = db.auth.onAuthStateChange((_e, s) => cb(s));
   return () => data.subscription.unsubscribe();
 }
 
-export async function signIn(email, password) {
-  const { error } = await supabase.auth.signInWithPassword({ email, password });
-  if (error) throw new Error(error.message === 'Invalid login credentials' ? 'Email o contraseña incorrectos.' : error.message);
+// Entrar con un código de 6 cifras que llega por email (sin contraseñas).
+export async function sendCode(email) {
+  const { error } = await db.auth.signInWithOtp({ email: email.trim().toLowerCase() });
+  if (error) throw new Error('No hemos podido enviar el código. Revisa el email.');
 }
 
-export async function sendMagicLink(email) {
-  const { error } = await supabase.auth.signInWithOtp({ email, options: { emailRedirectTo: window.location.origin + '/admin', shouldCreateUser: false } });
-  if (error) throw new Error('No hemos podido enviar el enlace. Revisa el email.');
+export async function verifyCode(email, code) {
+  const { error } = await db.auth.verifyOtp({ email: email.trim().toLowerCase(), token: code.trim(), type: 'email' });
+  if (error) throw new Error('El código no es correcto o ha caducado.');
+  // Si el administrador le había invitado a un local, se le da acceso ahora.
+  await db.rpc('claim_invites').then(() => {}, () => {});
 }
 
-export async function signOut() { if (!DEMO) await supabase.auth.signOut(); }
+export async function signOut() { if (!DEMO) await db.auth.signOut(); }
 
 export async function isAdmin() {
   if (DEMO) return demo.isAdmin;
-  const { data: { user } } = await supabase.auth.getUser();
-  const { data } = await supabase.from('app_admins').select('user_id').eq('user_id', user.id).maybeSingle();
+  const { data: { user } } = await db.auth.getUser();
+  const { data } = await db.from('app_admins').select('user_id').eq('user_id', user.id).maybeSingle();
   return !!data;
 }
 
 export async function listShops() {
   if (DEMO) { await wait(); return structuredClone(demo.shops); }
-  const { data, error } = await supabase.from('shops').select('*').order('name');
+  const { data, error } = await db.from('shops').select('*').order('name');
   if (error) throw error;
   return data;
 }
 
 export async function listDevices(shopId) {
   if (DEMO) { await wait(); return structuredClone(demo.devices.filter((d) => !shopId || d.shop_id === shopId)); }
-  let q = supabase.from('devices').select('id, shop_id, name, last_seen, cameras, pending_uploads, created_at').order('name');
+  let q = db.from('devices').select('id, shop_id, name, last_seen, cameras, pending_uploads, created_at').order('name');
   if (shopId) q = q.eq('shop_id', shopId);
   const { data, error } = await q;
   if (error) throw error;
@@ -115,16 +119,15 @@ export async function listDevices(shopId) {
 }
 
 async function signed(paths) {
-  const list = paths.filter(Boolean);
+  const list = [...new Set(paths.filter(Boolean))];
   if (!list.length) return {};
-  const { data } = await supabase.storage.from('clips').createSignedUrls(list, 3600);
-  return Object.fromEntries((data || []).map((d) => [d.path, d.signedUrl]));
+  try { return (await apiFetch('/api/clips/sign', { paths: list })).urls || {}; } catch { return {}; }
 }
 
 export async function listEvents(shopId, { days = 30 } = {}) {
   if (DEMO) { await wait(350); return structuredClone(demo.events.filter((e) => e.shop_id === shopId)); }
   const since = new Date(Date.now() - days * 86400e3).toISOString();
-  const { data, error } = await supabase.from('events').select('*')
+  const { data, error } = await db.from('events').select('*')
     .eq('shop_id', shopId).gte('occurred_at', since).order('occurred_at', { ascending: false }).limit(300);
   if (error) throw error;
   const urls = await signed(data.flatMap((e) => [e.thumb_path, e.video_path]));
@@ -138,21 +141,41 @@ export async function reviewEvent(id, status, notes) {
     Object.assign(e, { status, notes, reviewed_at: new Date().toISOString() });
     return;
   }
-  const { data: { user } } = await supabase.auth.getUser();
-  const { error } = await supabase.from('events')
+  const { data: { user } } = await db.auth.getUser();
+  const { error } = await db.from('events')
     .update({ status, notes, reviewed_by: user.id, reviewed_at: new Date().toISOString() }).eq('id', id);
   if (error) throw new Error('No se ha podido guardar. Inténtalo de nuevo.');
 }
 
+// Sin canal en tiempo real: comprobamos cada 20 s si hay avisos nuevos.
 export function subscribeEvents(shopId, cb) {
   if (DEMO) return () => {};
-  const ch = supabase.channel(`events-${shopId}`)
-    .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'events', filter: `shop_id=eq.${shopId}` }, cb)
-    .subscribe();
-  return () => supabase.removeChannel(ch);
+  let last = null;
+  const tick = async () => {
+    const { data } = await db.from('events').select('created_at').eq('shop_id', shopId)
+      .order('created_at', { ascending: false }).limit(1);
+    const top = data?.[0]?.created_at || '';
+    if (last !== null && top && top !== last) cb();
+    last = top;
+  };
+  tick();
+  const t = setInterval(() => { if (!document.hidden) tick().catch(() => {}); }, 20e3);
+  return () => clearInterval(t);
 }
 
-// ── Admin (vía servidor Express) ────────────────────────────────
+// ── Llamadas a las funciones de Vercel (/api) ───────────────────
+async function apiFetch(path, body, method = 'POST') {
+  const { data } = await db.auth.getSession();
+  const r = await fetch(API_URL + path, {
+    method,
+    headers: { 'content-type': 'application/json', authorization: `Bearer ${data.session?.access_token || ''}` },
+    body: body ? JSON.stringify(body) : undefined,
+  });
+  const json = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(json.error || 'Error del servidor');
+  return json;
+}
+
 async function adminFetch(path, body, method = 'POST') {
   if (DEMO) {
     await wait(400);
@@ -162,17 +185,9 @@ async function adminFetch(path, body, method = 'POST') {
       demo.shops.push(s);
       return s;
     }
-    return { ok: true };
+    return { ok: true, message: 'Invitación guardada (demo).' };
   }
-  const { data } = await supabase.auth.getSession();
-  const r = await fetch(API_URL + path, {
-    method,
-    headers: { 'content-type': 'application/json', authorization: `Bearer ${data.session.access_token}` },
-    body: body ? JSON.stringify(body) : undefined,
-  });
-  const json = await r.json().catch(() => ({}));
-  if (!r.ok) throw new Error(json.error || 'Error del servidor');
-  return json;
+  return apiFetch(path, body, method);
 }
 export const createShop = (b) => adminFetch('/api/admin/shops', b);
 export const inviteOwner = (shopId, email) => adminFetch(`/api/admin/shops/${shopId}/invite`, { email });
@@ -181,8 +196,8 @@ export const createDevice = (shopId, name) => adminFetch(`/api/admin/shops/${sho
 // ── Web pública: solicitudes de contacto ────────────────────────
 export async function submitLead(lead) {
   if (DEMO) { await new Promise((r) => setTimeout(r, 500)); return { demo: true }; }
-  const { error } = await supabase.from('leads').insert(lead);
-  if (error) throw new Error('No se ha podido enviar. Inténtalo de nuevo en un momento.');
+  const r = await fetch(API_URL + '/api/leads', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(lead) });
+  if (!r.ok) throw new Error('No se ha podido enviar. Inténtalo de nuevo en un momento.');
   return {};
 }
 
@@ -194,13 +209,13 @@ export async function listLeads() {
       { id: 'l2', created_at: d(30), name: 'Jordi', shop: 'Bodega del Clot', phone: '', email: 'jordi@ejemplo.com', zone: 'El Clot', cameras: 'No tengo', message: '', handled: true },
     ];
   }
-  const { data, error } = await supabase.from('leads').select('*').order('created_at', { ascending: false }).limit(200);
+  const { data, error } = await db.from('leads').select('*').order('created_at', { ascending: false }).limit(200);
   if (error) throw error;
   return data;
 }
 
 export async function setLeadHandled(id, handled) {
   if (DEMO) return;
-  const { error } = await supabase.from('leads').update({ handled }).eq('id', id);
+  const { error } = await db.from('leads').update({ handled }).eq('id', id);
   if (error) throw error;
 }

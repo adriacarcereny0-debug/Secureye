@@ -7,7 +7,7 @@
 shop_name: "Colmado Gràcia"
 
 # Lo da el panel al crear la cajita (Locales > Añadir cajita)
-backend_url: "https://TU-BACKEND.up.railway.app"
+backend_url: "https://centinela-ruby-nine.vercel.app"   # web y panel en Vercel (las funciones /api están ahí)
 device_token: "${CENTINELA_DEVICE_TOKEN}"
 
 # Modelo de pose. n = más rápido (Raspberry/mini PC). s = más preciso (Jetson / PC con GPU)

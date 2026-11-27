@@ -146,3 +146,4 @@ html { scroll-behavior: smooth; }
   .hero-line .stop { top: 48px; }
 }
 @media (max-width: 400px) { .site-top .btn.primary { display: none; } }
+.hp { position: absolute; left: -9999px; width: 1px; height: 1px; opacity: 0; }

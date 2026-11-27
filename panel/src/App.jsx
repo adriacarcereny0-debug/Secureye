@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Bell, Building2, Cpu, Inbox, LogOut, Shapes } from 'lucide-react';
-import { DEMO, getSession, isAdmin, listDevices, listShops, onAuthChange, sendMagicLink, signIn, signOut } from './lib/data.js';
+import { DEMO, getSession, isAdmin, listDevices, listShops, onAuthChange, sendCode, signOut, verifyCode } from './lib/data.js';
 import Alerts from './components/Alerts.jsx';
 import { Devices, Leads, Shops, Zones } from './components/Pages.jsx';
 
@@ -10,18 +10,17 @@ function Brand() {
 
 function Login() {
   const [email, setEmail] = useState('');
-  const [pw, setPw] = useState('');
-  const [msg, setMsg] = useState('');
+  const [code, setCode] = useState('');
+  const [step, setStep] = useState('email');
   const [err, setErr] = useState('');
   const [busy, setBusy] = useState(false);
-  async function submit(e) {
-    e.preventDefault(); setBusy(true); setErr(''); setMsg('');
-    try { await signIn(email, pw); } catch (e2) { setErr(e2.message); } finally { setBusy(false); }
+  async function send(e) {
+    e?.preventDefault(); setBusy(true); setErr('');
+    try { await sendCode(email); setStep('code'); } catch (e2) { setErr(e2.message); } finally { setBusy(false); }
   }
-  async function magic() {
-    if (!email) return setErr('Escribe tu email primero.');
-    setErr('');
-    try { await sendMagicLink(email); setMsg('Te hemos enviado un enlace para entrar. Mira tu correo.'); } catch (e) { setErr(e.message); }
+  async function verify(e) {
+    e.preventDefault(); setBusy(true); setErr('');
+    try { await verifyCode(email, code); } catch (e2) { setErr(e2.message); setBusy(false); }
   }
   const stops = [['10:14', 12], ['12:51', 34], ['16:20', 59], ['19:42', 84]];
   return (
@@ -38,15 +37,26 @@ function Login() {
         </div>
       </aside>
       <main className="login-form">
-        <form onSubmit={submit}>
-          <h2>Entrar al panel</h2>
-          <div className="form-row"><label htmlFor="em">Email</label><input id="em" type="email" autoComplete="email" required className="input" value={email} onChange={(e) => setEmail(e.target.value)} /></div>
-          <div className="form-row"><label htmlFor="pw">Contraseña</label><input id="pw" type="password" autoComplete="current-password" className="input" value={pw} onChange={(e) => setPw(e.target.value)} /></div>
-          {err && <p className="err" role="alert">{err}</p>}
-          {msg && <p className="hint" role="status">{msg}</p>}
-          <button className="btn primary" disabled={busy}>{busy ? 'Entrando…' : 'Entrar'}</button>
-          <button type="button" className="link-btn" onClick={magic}>Prefiero recibir un enlace por email</button>
-        </form>
+        {step === 'email' ? (
+          <form onSubmit={send}>
+            <h2>Entrar al panel</h2>
+            <p className="hint">Te enviaremos un código de 6 cifras a tu email. No hace falta contraseña.</p>
+            <div className="form-row"><label htmlFor="em">Email</label><input id="em" type="email" autoComplete="email" required className="input" value={email} onChange={(e) => setEmail(e.target.value)} /></div>
+            {err && <p className="err" role="alert">{err}</p>}
+            <button className="btn primary" disabled={busy || !email}>{busy ? 'Enviando…' : 'Enviarme el código'}</button>
+            <a className="link-btn" href="/">Volver a la web</a>
+          </form>
+        ) : (
+          <form onSubmit={verify}>
+            <h2>Escribe el código</h2>
+            <p className="hint">Lo hemos enviado a <b>{email}</b>. Mira también en spam.</p>
+            <div className="form-row"><label htmlFor="otp">Código</label><input id="otp" inputMode="numeric" autoComplete="one-time-code" pattern="[0-9]*" maxLength={6} required autoFocus className="input otp" value={code} onChange={(e) => setCode(e.target.value.replace(/\D/g, ''))} /></div>
+            {err && <p className="err" role="alert">{err}</p>}
+            <button className="btn primary" disabled={busy || code.length < 6}>{busy ? 'Entrando…' : 'Entrar'}</button>
+            <button type="button" className="link-btn" onClick={() => { setStep('email'); setCode(''); setErr(''); }}>Usar otro email</button>
+            <button type="button" className="link-btn" onClick={send} disabled={busy}>Enviar otro código</button>
+          </form>
+        )}
       </main>
     </div>
   );

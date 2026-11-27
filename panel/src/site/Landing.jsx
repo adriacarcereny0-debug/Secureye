@@ -38,7 +38,7 @@ function Brand() {
 }
 
 function Contact() {
-  const [f, setF] = useState({ name: '', shop: '', zone: '', phone: '', email: '', cameras: '', message: '', consent: false });
+  const [f, setF] = useState({ name: '', shop: '', zone: '', phone: '', email: '', cameras: '', message: '', consent: false, website: '' });
   const [state, setState] = useState('idle');
   const [err, setErr] = useState('');
   const set = (k) => (e) => setF({ ...f, [k]: e.target.type === 'checkbox' ? e.target.checked : e.target.value });
@@ -74,6 +74,7 @@ function Contact() {
         </div>
       </div>
       <div className="form-row"><label htmlFor="c-msg">¿Qué te preocupa? <span className="opt">(opcional)</span></label><textarea id="c-msg" className="input" rows={3} maxLength={2000} value={f.message} onChange={set('message')} placeholder="Por ejemplo: nos roban sobre todo en la zona de licores por la tarde." /></div>
+      <input type="text" name="website" tabIndex={-1} autoComplete="off" aria-hidden="true" className="hp" value={f.website} onChange={set('website')} />
       <label className="check"><input type="checkbox" required checked={f.consent} onChange={set('consent')} /><span>Acepto que usen estos datos solo para contactarme sobre Centinela. Puedo pedir que los borren cuando quiera.</span></label>
       {err && <p className="err" role="alert">{err}</p>}
       <button className="btn primary big" disabled={state === 'sending' || !f.name.trim() || !f.consent}>{state === 'sending' ? 'Enviando…' : 'Quiero que me llaméis'}<ArrowRight size={18} /></button>

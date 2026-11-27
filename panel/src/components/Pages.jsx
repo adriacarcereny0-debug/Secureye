@@ -193,7 +193,7 @@ export function Shops({ shops, reload, toast }) {
   }
   async function invite(e) {
     e.preventDefault();
-    try { await inviteOwner(inviteFor.id, email); toast(`Invitación enviada a ${email}`); setInviteFor(null); setEmail(''); }
+    try { const r = await inviteOwner(inviteFor.id, email); toast(r.message || `Acceso dado a ${email}`); setInviteFor(null); setEmail(''); }
     catch (e2) { toast(e2.message); }
   }
   const mrr = shops.filter((s) => s.active).reduce((a, s) => a + Number(s.monthly_fee || 0), 0);
@@ -230,8 +230,8 @@ export function Shops({ shops, reload, toast }) {
             <form className="panel pad stack" onSubmit={invite}>
               <h3>Invitar al dueño de {inviteFor.name}</h3>
               <div className="form-row"><label htmlFor="inv">Email</label><input id="inv" type="email" required className="input" value={email} onChange={(e) => setEmail(e.target.value)} /></div>
-              <p className="hint">Le llegará un email para entrar al panel. Solo verá su local.</p>
-              <div className="actions"><button className="btn small primary">Enviar invitación</button><button type="button" className="btn small" onClick={() => setInviteFor(null)}>Cancelar</button></div>
+              <p className="hint">Dile que entre en <b>{window.location.origin}/admin</b> con este email: recibirá un código y verá solo su local.</p>
+              <div className="actions"><button className="btn small primary">Dar acceso</button><button type="button" className="btn small" onClick={() => setInviteFor(null)}>Cancelar</button></div>
             </form>
           )}
           <form className="panel pad stack" onSubmit={addShop}>
